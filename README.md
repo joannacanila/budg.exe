@@ -1,4 +1,4 @@
-# ★ BUDG.EXE — Budget Tracker RPG
+# ★ BUDG.EXE - Budget Tracker RPG ★
 
 A retro pixel-art budget tracker with Game Boy aesthetics, RPG character progression, and real-time expense tracking.
 
