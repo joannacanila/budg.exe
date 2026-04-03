@@ -18,13 +18,23 @@ const defaultState = {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return { ...defaultState, ...JSON.parse(raw) }
-  } catch (e) {}
-  return defaultState
+    if (!raw) return defaultState;
+    
+    const parsed = JSON.parse(raw);
+    // Ensure we merge with defaultState to handle missing keys in older versions
+    return { ...defaultState, ...parsed };
+  } catch (e) {
+    console.error("Storage corruption detected. Falling back to default.");
+    return defaultState;
+  }
 }
 
 function saveState(s) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)) } catch (e) {}
+  try { 
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(s)) 
+  } catch (e) {
+    console.error("Failed to save state to LocalStorage.");
+  }
 }
 
 export function useStore() {
@@ -38,21 +48,36 @@ export function useStore() {
     })
   }, [])
 
-  const getSpent = (s = S) => s.expenses.reduce((a, e) => a + e.amt, 0)
-  const getSaved = (s = S) => Math.max(0, s.budget - getSpent(s))
+  // AUDIT FIX: Use Number.EPSILON or round to 2 decimals to prevent floating point errors
+  const getSpent = (s = S) => {
+    const total = s.expenses.reduce((a, e) => a + (Number(e.amt) || 0), 0);
+    return Math.round(total * 100) / 100;
+  }
+
+  const getSaved = (s = S) => {
+    const saved = Math.max(0, s.budget - getSpent(s));
+    return Math.round(saved * 100) / 100;
+  }
 
   const addExpense = useCallback(({ name, amt, cat }) => {
+    // AUDIT FIX: Sanitize Input (Ensure amt is a valid positive number)
+    const sanitizedAmt = Math.max(0, parseFloat(amt) || 0);
+    const sanitizedName = (name || "Unknown Quest").substring(0, 25);
+
     const exp = {
       id: Date.now(),
-      name,
-      amt,
-      cat,
+      name: sanitizedName,
+      amt: sanitizedAmt,
+      cat: cat || 'Misc',
       time: new Date().toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' }),
     }
+
     update(prev => {
-      const xpGain = Math.floor(amt / 10) + 5
+      // Gamification logic: XP based on sanitized amount
+      const xpGain = Math.floor(sanitizedAmt / 10) + 5
       const newXp = prev.xp + xpGain
       const newLevel = Math.floor(newXp / 100) + 1
+      
       return {
         ...prev,
         expenses: [...prev.expenses, exp],
@@ -78,18 +103,23 @@ export function useStore() {
       }
       return { ...prev, expenses: [], history: [...prev.history, dayEntry] }
     })
-  }, [update])
+  }, [update, getSpent, getSaved])
 
   const hardReset = useCallback(() => {
     update(() => ({ ...defaultState }))
   }, [update])
 
   const saveSettings = useCallback((budget, savingsGoal) => {
-    update(prev => ({ ...prev, budget, savingsGoal }))
+    // AUDIT FIX: Prevent negative budget/goals via settings
+    const b = Math.max(0, parseFloat(budget) || 0);
+    const s = Math.max(0, parseFloat(savingsGoal) || 0);
+    update(prev => ({ ...prev, budget: b, savingsGoal: s }))
   }, [update])
 
   const setup = useCallback((name, cls, budget, savingsGoal) => {
-    update(() => ({ ...defaultState, name, cls, budget, savingsGoal }))
+    const b = Math.max(0, parseFloat(budget) || 0);
+    const s = Math.max(0, parseFloat(savingsGoal) || 0);
+    update(() => ({ ...defaultState, name, cls, budget: b, savingsGoal: s }))
   }, [update])
 
   const selectCat = useCallback((cat) => {

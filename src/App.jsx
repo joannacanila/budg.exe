@@ -22,7 +22,7 @@ export default function App() {
   const [lvlUp, setLvlUp] = useState(false)
   const coinId = useRef(0)
 
-  // clock ticker
+  // Clock ticker
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit' }))
     tick()
@@ -33,6 +33,7 @@ export default function App() {
   const spent = getSpent()
   const saved = getSaved()
 
+  // Visual Effects: Coin Particles
   function handleCoinBurst(x, y) {
     const newCoins = Array.from({ length: 7 }, (_, i) => ({
       id: ++coinId.current,
@@ -53,26 +54,45 @@ export default function App() {
   function handleLevelUp(newLv) {
     setLvlUp(true)
     setTimeout(() => setLvlUp(false), 1900)
-    pushNotif('★ LEVEL UP! Now LV.' + newLv, 'ok')
+    pushNotif(`★ LEVEL UP! Now LV.${newLv}`, 'ok')
   }
 
+  // SECURITY AUDIT FIX: Archive Confirmation Logic
   function handleNewDay() {
-    if (!window.confirm('Archive today & start fresh?')) return
+    if (!window.confirm('Archive today and start a fresh quest?')) return
     newDay()
-    pushNotif('New day started! Yesterday archived.', 'ok')
+    pushNotif('New day started! Records archived.', 'ok')
   }
 
+  // SECURITY AUDIT FIX: High-Risk Action Guard (Hard Reset)
   function handleReset() {
-    if (!window.confirm('RESET ALL DATA? Cannot undo!')) return
+    const confirmText = window.prompt('To RESET ALL DATA, type "RESET" below:')
+    if (confirmText !== 'RESET') {
+      return pushNotif('Reset cancelled.', 'i')
+    }
     hardReset()
-    pushNotif('Data reset.', 'w')
+    pushNotif('System wiped. Restarting...', 'w')
   }
 
+  // SECURITY AUDIT FIX: Input Validation for Onboarding
   function handleStart(name, cls, budget, savingsGoal) {
-    setup(name, cls, budget, savingsGoal)
-    pushNotif('Welcome, ' + name + '! Adventure begins!', 'ok')
+    // Prevent empty names or malicious scripts
+    const cleanName = name.trim().substring(0, 15)
+    
+    // Financial Logic Guard: Prevent negative or non-numeric values
+    const b = parseFloat(budget)
+    const s = parseFloat(savingsGoal)
+
+    if (!cleanName) return pushNotif('A hero needs a name!', 'w')
+    if (isNaN(b) || b < 0 || isNaN(s) || s < 0) {
+      return pushNotif('Invalid gold amounts! Positive numbers only.', 'w')
+    }
+
+    setup(cleanName, cls, b, s)
+    pushNotif(`Welcome, ${cleanName}! Your adventure begins!`, 'ok')
   }
 
+  // Initial Onboarding View
   if (!S.name) {
     return (
       <>
@@ -92,7 +112,7 @@ export default function App() {
       <div className="crt-flicker" />
       <NotifStack />
 
-      {/* Floating coin particles */}
+      {/* Particle System */}
       {coins.map(c => (
         <div
           key={c.id}
@@ -100,17 +120,17 @@ export default function App() {
           style={{
             left: c.x,
             top: c.y,
-            '--cx': c.cx + 'px',
-            '--cy': c.cy + 'px',
-            '--cd': c.cd + 's',
-            animationDelay: c.delay + 's',
+            '--cx': `${c.cx}px`,
+            '--cy': `${c.cy}px`,
+            '--cd': `${c.cd}s`,
+            animationDelay: `${c.delay}s`,
           }}
         >
           <CoinSvg size={8} />
         </div>
       ))}
 
-      {/* Level up flash */}
+      {/* Level Up UI */}
       {lvlUp && (
         <div className="lvlup-overlay">
           <div className="lut">★ LEVEL UP! ★</div>
@@ -118,7 +138,6 @@ export default function App() {
       )}
 
       <div id="app-shell">
-        {/* MENUBAR */}
         <div className="mbar">
           <div className="mbar-logo">
             <div className="logo-icon">
@@ -130,7 +149,7 @@ export default function App() {
             {['today', 'history', 'stats'].map(p => (
               <button
                 key={p}
-                className={'mtab' + (page === p ? ' on' : '')}
+                className={`mtab ${page === p ? 'on' : ''}`}
                 onClick={() => setPage(p)}
               >
                 {p.toUpperCase()}
@@ -144,30 +163,27 @@ export default function App() {
           </div>
         </div>
 
-        {/* PAGES */}
-        {page === 'today' && (
-          <div className="desk">
-            <CharPanel S={S} spent={spent} saved={saved} />
-            <ExpensePanel
-              S={S}
-              spent={spent}
-              saved={saved}
-              onAdd={addExpense}
-              onDelete={deleteExpense}
-              onSelectCat={selectCat}
-              onCoinBurst={handleCoinBurst}
-              onLevelUp={handleLevelUp}
-            />
-          </div>
-        )}
+        {/* Content Area */}
+        <main>
+          {page === 'today' && (
+            <div className="desk">
+              <CharPanel S={S} spent={spent} saved={saved} />
+              <ExpensePanel
+                S={S}
+                spent={spent}
+                saved={saved}
+                onAdd={addExpense}
+                onDelete={deleteExpense}
+                onSelectCat={selectCat}
+                onCoinBurst={handleCoinBurst}
+                onLevelUp={handleLevelUp}
+              />
+            </div>
+          )}
 
-        {page === 'history' && (
-          <HistoryPage S={S} spent={spent} saved={saved} />
-        )}
-
-        {page === 'stats' && (
-          <StatsPage S={S} spent={spent} saved={saved} onSaveSettings={saveSettings} />
-        )}
+          {page === 'history' && <HistoryPage S={S} spent={spent} saved={saved} />}
+          {page === 'stats' && <StatsPage S={S} spent={spent} saved={saved} onSaveSettings={saveSettings} />}
+        </main>
       </div>
     </>
   )

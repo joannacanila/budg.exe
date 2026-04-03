@@ -9,28 +9,38 @@ const CAT_SHORT = {
   Entertainment: 'FUN', Health: 'HEALTH', Savings: 'SAVE', Other: 'OTHER'
 }
 
-function fmt(n) { return '₱' + n.toFixed(2) }
+// Robust currency formatter
+function fmt(n) { 
+  const val = Number(n) || 0;
+  return '₱' + val.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 export function ExpensePanel({ S, spent, saved, onAdd, onDelete, onSelectCat, onCoinBurst, onLevelUp }) {
   const [name, setName] = useState('')
   const [amt, setAmt] = useState('')
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const addBtnRef = useRef(null)
 
   function handleAdd() {
-    const n = name.trim()
-    const a = parseFloat(amt)
+    if (isSubmitting) return;
+
+    const n = name.trim().substring(0, 25); // Sanitize length
+    const a = parseFloat(amt);
+
     if (!n) { pushNotif('Enter item name!', 'w'); return }
-    if (!a || a <= 0) { pushNotif('Enter valid amount!', 'w'); return }
+    if (isNaN(a) || a <= 0) { pushNotif('Enter valid amount!', 'w'); return }
 
     const remaining = S.budget - spent
-    const oldLevel = S.level
-
+    
+    // UI FEEDBACK: Budget Violation Logic
     if (a > remaining) {
-      pushNotif('⚠ OVER BUDGET by ₱' + Math.abs(remaining - a).toFixed(2) + '!', 'd')
+      const overAmount = Math.abs(remaining - a);
+      pushNotif(`⚠ OVER BUDGET by ${fmt(overAmount)}!`, 'd')
+      
       const shell = document.getElementById('app-shell')
       if (shell) {
         shell.classList.remove('shake')
-        void shell.offsetWidth
+        void shell.offsetWidth // Trigger reflow
         shell.classList.add('shake')
         setTimeout(() => shell.classList.remove('shake'), 400)
       }
@@ -38,20 +48,23 @@ export function ExpensePanel({ S, spent, saved, onAdd, onDelete, onSelectCat, on
       pushNotif('⚠ SAVINGS GOAL at risk!', 'w')
     }
 
+    // Trigger visual effects
     if (addBtnRef.current) {
       const rect = addBtnRef.current.getBoundingClientRect()
       onCoinBurst(rect.left + rect.width / 2, rect.top)
     }
 
+    setIsSubmitting(true);
+    
+    // Logic is now centralized in useStore via onAdd
     onAdd({ name: n, amt: a, cat: S.selectedCat })
 
-    const xpGain = Math.floor(a / 10) + 5
-    const newXp = S.xp + xpGain
-    const newLevel = Math.floor(newXp / 100) + 1
-    if (newLevel > oldLevel) onLevelUp(newLevel)
-
+    // Reset Form
     setName('')
     setAmt('')
+    
+    // Brief timeout to prevent double-logging
+    setTimeout(() => setIsSubmitting(false), 300);
   }
 
   function handleKey(e) { if (e.key === 'Enter') handleAdd() }
@@ -76,14 +89,36 @@ export function ExpensePanel({ S, spent, saved, onAdd, onDelete, onSelectCat, on
           <div className="two">
             <div className="fld">
               <label>[ ITEM NAME ]</label>
-              <input className="inp" placeholder="e.g. Jollibee" maxLength={22} value={name} onChange={e => setName(e.target.value)} onKeyDown={handleKey} />
+              <input 
+                className="inp" 
+                placeholder="e.g. Jollibee" 
+                maxLength={22} 
+                value={name} 
+                onChange={e => setName(e.target.value)} 
+                onKeyDown={handleKey} 
+              />
             </div>
             <div className="fld">
               <label>[ AMOUNT ₱ ]</label>
-              <input className="inp" type="number" placeholder="0.00" min="0.01" step="0.01" value={amt} onChange={e => setAmt(e.target.value)} onKeyDown={handleKey} />
+              <input 
+                className="inp" 
+                type="number" 
+                placeholder="0.00" 
+                inputMode="decimal" // Better for mobile keyboards
+                value={amt} 
+                onChange={e => setAmt(e.target.value)} 
+                onKeyDown={handleKey} 
+              />
             </div>
           </div>
-          <button className="btn" ref={addBtnRef} onClick={handleAdd}>[ ＋ LOG EXPENSE ]</button>
+          <button 
+            className="btn" 
+            ref={addBtnRef} 
+            onClick={handleAdd}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? '[ PROCESSING... ]' : '[ ＋ LOG EXPENSE ]'}
+          </button>
         </div>
       </div>
 
